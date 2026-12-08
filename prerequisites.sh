@@ -211,7 +211,11 @@ ensure_java() {
 
 ensure_sonar() {
   local status
+  # "missing" is a normal result. check used to exit 10 for that, and
+  # set -e stopped the script before SonarQube could be installed.
+  set +e
   status="$(python3 "${ROOT}/sonar/bootstrap.py" check | awk '/^STATUS / { print $2 }')"
+  set -e
   if [[ "${status}" == "ready" ]]; then
     say "SonarQube: already present at http://127.0.0.1:9000"
     return 0

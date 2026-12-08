@@ -348,7 +348,7 @@ def main() -> int:
     if sys.argv[1] == "check":
         ready = sonar_ready()
         print("STATUS ready" if ready else "STATUS missing")
-        return 0 if ready else 10
+        return 0
     return install()
 
 
