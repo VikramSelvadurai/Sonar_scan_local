@@ -95,33 +95,28 @@ ensure_basic_tools() {
 }
 
 ensure_docker() {
-  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  if ! command -v docker >/dev/null 2>&1; then
+    say "Docker: not installed. Installing Docker now ..."
+    install_packages docker.io
+  fi
+  if docker info >/dev/null 2>&1; then
     say "Docker: already present ($(docker --version))"
     return 0
   fi
-  if command -v docker >/dev/null 2>&1; then
-    say "Docker: installed, but this user cannot run it yet."
-    if id -nG "${USER}" | grep -qw docker; then
-      say "Open a new login so the docker group applies, then run prerequisites.sh again."
-      exit 1
-    fi
-    say "Adding ${USER} to the docker group ..."
-    need_sudo
-    sudo usermod -aG docker "${USER}"
-    say "Docker group updated. Log out and back in, then run prerequisites.sh again."
-    exit 1
-  fi
-  say "Docker: not installed. Installing Docker now ..."
-  install_packages docker.io
   need_sudo
   sudo usermod -aG docker "${USER}" || true
-  if docker info >/dev/null 2>&1 || sudo docker info >/dev/null 2>&1; then
-    say "Docker: installed ($(docker --version 2>/dev/null || sudo docker --version))"
-    say "If a later Docker command asks for permission, log out and back in once."
-  else
-    say "Docker was installed, but it is not running. Start it, then run prerequisites.sh again."
-    exit 1
+  if ! sudo docker info >/dev/null 2>&1; then
+    say "Docker service is not running. Starting it now ..."
+    sudo systemctl enable --now docker || sudo service docker start
   fi
+  if sudo docker info >/dev/null 2>&1; then
+    say "Docker: installed ($(sudo docker --version))"
+    say "This login cannot use Docker directly yet, so setup will use sudo."
+    say "Log out and back in later to run Docker without sudo."
+    return 0
+  fi
+  say "Docker is installed, but it did not start. Check: sudo systemctl status docker"
+  exit 1
 }
 
 ensure_compose() {

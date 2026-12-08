@@ -52,10 +52,10 @@ def docker_base() -> list[str]:
         return ["docker"]
     if subprocess.call(["sudo", "docker", "info"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0:
         return ["sudo", "docker"]
-    raise SystemExit(
-        "Docker is installed, but this user cannot run it. "
-        "Log out and back in so the docker group applies, then run prerequisites.sh again."
-    )
+    subprocess.run(["sudo", "systemctl", "enable", "--now", "docker"], check=False)
+    if subprocess.call(["sudo", "docker", "info"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0:
+        return ["sudo", "docker"]
+    raise SystemExit("Docker is installed, but the Docker service did not start. Check: sudo systemctl status docker")
 
 
 def run(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
