@@ -137,17 +137,20 @@ run_gradle() {
     say "This repository has no gradlew wrapper, so it cannot be scanned as a Gradle build."
     return 1
   fi
-  say "Running ${runner} build sonar"
+  say "Running ${runner} build, then sonar --info"
   say "The scan copy is ${dest}"
   (
+    set -e
     cd "${dest}"
     # SONAR_TOKEN and SONAR_HOST_URL are already exported. They are not put
     # on the Gradle command line.
     # Allure HTML is not an input to Sonar. Its CLI fails on Java 25, and the
     # root build task depends on it, so exclude it or the scan never starts.
-    "${runner}" build sonar --console=plain --stacktrace \
-      -x generateAllureReport \
-      -x allureSingleFile \
+    "${runner}" build --console=plain --stacktrace \
+      -x sonar -x generateAllureReport -x allureSingleFile
+    # --info is only on the scan. Gradle otherwise hides the scanner reason
+    # and the task ends with "The analysis has failed" and no cause.
+    "${runner}" sonar --info --console=plain \
       -Dsonar.projectKey="${project_key}" \
       -Dsonar.projectName="${project_name}" \
       -Dsonar.qualitygate.wait=true \
@@ -279,4 +282,9 @@ if [[ -f "${LOG}" ]] && grep -Eq "ANALYSIS SUCCESSFUL|EXECUTION SUCCESS|QUALITY 
 fi
 
 say "The scan did not upload an analysis. See ${LOG:-the output above}."
+if [[ -f "${LOG}" ]]; then
+  say "Cause lines from the log:"
+  grep -E 'ERROR|OutOfMemory|Please contact your administrator|Unsupported class file|The analysis has failed' "${LOG}" \
+    | grep -v 'warning:' | tail -40 >&2 || true
+fi
 exit "${SCAN_STATUS:-1}"
