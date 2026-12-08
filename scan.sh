@@ -143,7 +143,11 @@ run_gradle() {
     cd "${dest}"
     # SONAR_TOKEN and SONAR_HOST_URL are already exported. They are not put
     # on the Gradle command line.
+    # Allure HTML is not an input to Sonar. Its CLI fails on Java 25, and the
+    # root build task depends on it, so exclude it or the scan never starts.
     "${runner}" build sonar --console=plain --stacktrace \
+      -x generateAllureReport \
+      -x allureSingleFile \
       -Dsonar.projectKey="${project_key}" \
       -Dsonar.projectName="${project_name}" \
       -Dsonar.qualitygate.wait=true \

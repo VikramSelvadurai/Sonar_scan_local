@@ -69,7 +69,7 @@ Repository URL: https://github.com/ORG/ADS_BE.git
 Branch name: develop
 ```
 
-The script clones that branch into `work/`, compiles it, and runs the local P3 Java rules. A Gradle build uses `./gradlew build sonar`. Tests stay under the build's own rules. ADS_BE does not run tests unless the `test` task is on the command line. A Maven build uses `package -DskipTests` and then the Sonar Maven scanner.
+The script clones that branch into `work/`, compiles it, and runs the local P3 Java rules. A Gradle build uses `./gradlew build sonar -x generateAllureReport -x allureSingleFile`. The Allure HTML report is not part of the scan. Tests stay under the build's own rules. ADS_BE does not run tests unless the `test` task is on the command line. A Maven build uses `package -DskipTests` and then the Sonar Maven scanner.
 
 When the analysis has uploaded, the script writes:
 
