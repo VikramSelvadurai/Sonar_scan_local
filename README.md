@@ -11,7 +11,7 @@ git clone https://github.com/VikramSelvadurai/Sonar_scan_local.git
 cd Sonar_scan_local
 ```
 
-Copy `p3JavaRules.jar` into `sonar/plugins/` before the first install. That jar is the company `p3-java` analyzer. It is not in this Git repository because the repository is public. Get the file from a teammate who already has it. The script downloads Checkstyle, PMD, and FindBugs by itself.
+`sonar/plugins/p3JavaRules.jar` is included in this repository. The script downloads Checkstyle, PMD, and FindBugs by itself.
 
 ```bash
 chmod +x prerequisites.sh scan.sh

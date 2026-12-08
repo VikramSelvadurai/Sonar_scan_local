@@ -1,6 +1,7 @@
 work/
 reports/
 sonar/plugins/*.jar
+!sonar/plugins/p3JavaRules.jar
 __pycache__/
 *.pyc
 *.env

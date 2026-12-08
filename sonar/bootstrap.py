@@ -194,8 +194,7 @@ def require_custom_plugin() -> None:
         return
     raise SystemExit(
         "The custom plugin sonar/plugins/p3JavaRules.jar is missing.\n"
-        "Copy that jar from a teammate into sonar/plugins/ and run prerequisites.sh again.\n"
-        "It is not stored in git because this GitHub repository is public."
+        "It is part of this repository. Run git pull, then run prerequisites.sh again."
     )
 
 
