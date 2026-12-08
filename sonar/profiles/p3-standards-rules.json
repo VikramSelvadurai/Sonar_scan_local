@@ -1,0 +1,1191 @@
+{
+  "tag": "p3-standards",
+  "note": "Rules that carry the p3-standards tag. P3023 is active in the local P3 Java profile and inactive in the company profile.",
+  "total": 69,
+  "activeOnCompanyP3Java": 68,
+  "activeOnLocalP3Java": 69,
+  "rules": [
+    {
+      "key": "p3-java:P3001",
+      "name": "Request/Response bean classes must be in the correct package",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "package-standards",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3002",
+      "name": "Assembler classes must be placed in the assembler package",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "package-standards",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3003",
+      "name": "Internal bean classes must be placed in a bean or beans package",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "package-standards",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3004",
+      "name": "Bean classes in a bean package must use Lombok @Value for immutability",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "p3-standards",
+        "lombok"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3005",
+      "name": "DTO bean classes must have @Data, @Builder, @NoArgsConstructor and @AllArgsConstructor",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "p3-standards",
+        "lombok"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3006",
+      "name": "Bean and DTO fields must use wrapper types, not primitives",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "p3-standards",
+        "lombok"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3007",
+      "name": "Initialised fields in @Builder classes must use @Builder.Default",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "p3-standards",
+        "lombok"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3008",
+      "name": "@Scheduled methods must have @SchedulerLock with a unique name and use JobLockManager.executeWithLock",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "CRITICAL",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "scheduling",
+        "p3-standards",
+        "concurrency"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3009",
+      "name": "Classes in .request packages must end with Request/RequestBean; classes in .response packages must end with Response/ResponseBean",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "package-standards",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3010",
+      "name": "Enum type names must use PascalCase",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "naming",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3011",
+      "name": "Enum constants must use UPPER_SNAKE_CASE",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "naming",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3012",
+      "name": "@Service classes must use @RequiredArgsConstructor and must not use @Autowired field injection",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "spring",
+        "convention",
+        "dependency-injection",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3013",
+      "name": "Classes in .service packages must be annotated with @Service",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "spring",
+        "package-standards",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3014",
+      "name": "Interfaces in .repository packages must end with 'Repository' and extend a Spring Data JPA interface",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "spring",
+        "convention",
+        "package-standards",
+        "jpa",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3015",
+      "name": "@Repository types must be placed in a .repository package",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "spring",
+        "package-standards",
+        "jpa",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3016",
+      "name": "@Component must not be used in .repository, .bean, .beans, .request, or .response packages",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "spring",
+        "convention",
+        "package-standards",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3017",
+      "name": "Spring beans must not use @Autowired field or setter injection",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "spring",
+        "convention",
+        "dependency-injection",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3018",
+      "name": "Environment variables and custom YAML properties must use ADS_ / ads. prefix",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "environment",
+        "configuration",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3019",
+      "name": "@Entity classes must be in .model/.entity package, end with 'Entity', extend AuditEntity, and have required Lombok annotations",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "package-standards",
+        "jpa",
+        "p3-standards",
+        "lombok"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3020",
+      "name": "@Id fields must use the approved SEQUENCE or UUID primary-key strategy",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "performance",
+        "jpa",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3021",
+      "name": "@Transactional must not be used on repository-tier classes (Repository / RepositoryService) or their members",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "spring",
+        "convention",
+        "jpa",
+        "p3-standards",
+        "transaction"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3022",
+      "name": "Custom exceptions must be handled in @RestControllerAdvice, not via @ResponseStatus",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "spring",
+        "convention",
+        "exception-handling",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3023",
+      "name": "Response beans must end with 'Response' and extend RepresentationModel<T>",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "package-standards",
+        "hateoas",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": false,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3024",
+      "name": "Only 'RepositoryService' classes may directly depend on Repository types",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "jpa",
+        "p3-standards",
+        "layering",
+        "architecture"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3025",
+      "name": "@Transactional must not be used on @Controller or @RestController classes or methods",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "spring",
+        "p3-standards",
+        "transaction",
+        "architecture"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3026",
+      "name": "@Query(nativeQuery = true) is forbidden \u2014 use JdbcTemplate for native SQL",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "jpa",
+        "p3-standards",
+        "sql",
+        "architecture"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3027",
+      "name": "Do not instantiate RestTemplate directly \u2014 use RestTemplateBuilder or WebClient",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "spring",
+        "convention",
+        "http-client",
+        "p3-standards",
+        "architecture"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3028",
+      "name": "Controller handler methods must return ResponseEntity<?>, not raw POJOs or String",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "spring",
+        "convention",
+        "rest-api",
+        "p3-standards",
+        "architecture"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3029",
+      "name": "@Slf4j and explicit Logger field must not coexist in the same class",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "logging",
+        "p3-standards",
+        "lombok"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3030",
+      "name": "@FeignClient must define a 'fallback' or 'fallbackFactory' for Resilience4j fault tolerance",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "p3-standards",
+        "feign",
+        "resilience",
+        "architecture"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3031",
+      "name": "@EnableAsync must be paired with a custom TaskExecutor @Bean in the same class",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "spring",
+        "convention",
+        "p3-standards",
+        "architecture",
+        "concurrency"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3032",
+      "name": "@Cacheable / @CacheEvict / @CachePut must specify 'key' or 'keyGenerator' explicitly",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [
+        "new-test-tag"
+      ],
+      "sysTags": [
+        "convention",
+        "spring",
+        "p3-standards",
+        "caching",
+        "architecture"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3033",
+      "name": "kafkaTemplate.send() result must be handled \u2014 do not discard the returned future",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "kafka",
+        "p3-standards",
+        "resilience",
+        "architecture"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3034",
+      "name": "@Retryable must set maxAttempts >= 3 and @Backoff multiplier >= 1.5",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "spring",
+        "convention",
+        "p3-standards",
+        "resilience",
+        "retry"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3035",
+      "name": "@Entity classes must extend AuditEntity (com.p3.ads.persistence.audit.core.model)",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "CRITICAL",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "audit",
+        "jpa",
+        "p3-standards",
+        "architecture"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3036",
+      "name": "Use @Transactional(readOnly = true) for read-only service methods",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "spring",
+        "convention",
+        "performance",
+        "p3-standards",
+        "hibernate"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3037",
+      "name": "Use DTO Projections for read-only queries",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "performance",
+        "jpa",
+        "p3-standards",
+        "hibernate"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3038",
+      "name": "Use Surgical @Modifying JPQL for bulk updates",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "performance",
+        "jpa",
+        "p3-standards",
+        "hibernate"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3039",
+      "name": "Enforce @Query for deletion operations",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "performance",
+        "jpa",
+        "p3-standards",
+        "hibernate"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3040",
+      "name": "Enforce FetchType.LAZY on @ManyToOne, @OneToOne, and @ManyToMany",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "CRITICAL",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "memory",
+        "performance",
+        "jpa",
+        "p3-standards",
+        "hibernate"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3041",
+      "name": "Use Set instead of List for @ManyToMany and @OneToMany",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "performance",
+        "jpa",
+        "p3-standards",
+        "hibernate"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3042",
+      "name": "Prohibit unbounded findAll() in Repositories",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "performance",
+        "memory",
+        "jpa",
+        "p3-standards",
+        "hibernate"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3043",
+      "name": "Restrict Exception Translation and ExceptionUtils to Global Handlers",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "exception-handling",
+        "p3-standards",
+        "architecture"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3044",
+      "name": "Prohibit Gson Library Usage",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "p3-standards",
+        "dependencies"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3045",
+      "name": "Prohibit Manual ObjectMapper Instantiation",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "spring",
+        "convention",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3046",
+      "name": "Prohibit @Lazy Annotation",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "spring",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3047",
+      "name": "Prohibit @Transactional on Repositories",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "spring",
+        "convention",
+        "jpa",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3048",
+      "name": "Require Key for KafkaTemplate.send()",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "kafka",
+        "p3-standards",
+        "messaging"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3049",
+      "name": "Prohibit Spring AOP Self-Invocation",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "spring",
+        "convention",
+        "aop",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3050",
+      "name": "Prefer @Slf4j over manual LoggerFactory.getLogger",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "p3-standards",
+        "lombok"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3051",
+      "name": "Prohibit Spring StringUtils in favor of Apache Commons StringUtils",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "spring",
+        "convention",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3052",
+      "name": "Prohibit @RequestMapping at the method level",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "spring",
+        "rest-api",
+        "convention",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3053",
+      "name": "@RequestBody parameters ending in Request must be annotated with @Valid or @Validated",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "spring",
+        "p3-standards",
+        "validation"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3054",
+      "name": "Classes ending with Response must extend RepresentationModel",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "spring",
+        "hateoas",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3055",
+      "name": "Return interface projections for JPA read methods to prevent dirty checking",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "performance",
+        "jpa",
+        "p3-standards",
+        "hibernate"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3056",
+      "name": "@EnableAsync must only be placed on the @SpringBootApplication main class",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "spring",
+        "p3-standards",
+        "architecture"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3057",
+      "name": "@Async must be qualified with \"adsAsyncExecutor\"",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "CRITICAL",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "spring",
+        "p3-standards",
+        "concurrency",
+        "architecture"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3058",
+      "name": "Custom exceptions must implement AdsException",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "error-handling",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3059",
+      "name": "Enforce @Basic(fetch = FetchType.LAZY) on LOBs and byte arrays",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "CRITICAL",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "performance",
+        "jpa",
+        "p3-standards",
+        "hibernate"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3060",
+      "name": "Privilege strings must use PrivilegeConstants instead of hardcoded string literals",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "CRITICAL",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3061",
+      "name": "Use ADSDateConstants for standard date formats",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MINOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3062",
+      "name": "@Query UPDATE and DELETE must use @Modifying with clear/flush and include audit fields",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "CRITICAL",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "spring-data",
+        "jpa",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3063",
+      "name": "Unit tests must use AssertJ assertions instead of JUnit or Hamcrest assertions",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "tests",
+        "assertj",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3064",
+      "name": "Mockito argument matchers must not be mixed with raw values",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "CRITICAL",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "tests",
+        "p3-standards",
+        "mockito",
+        "pitfall"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3065",
+      "name": "Expected exceptions must be asserted with AssertJ assertThatThrownBy",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "tests",
+        "assertj",
+        "p3-standards"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3066",
+      "name": "Use verifyNoInteractions instead of deprecated verifyZeroInteractions",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "tests",
+        "obsolete",
+        "p3-standards",
+        "mockito"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3067",
+      "name": "Mockito verifications must use never() and atLeastOnce() instead of times(0) and atLeast(1)",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MINOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "convention",
+        "tests",
+        "p3-standards",
+        "mockito"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3068",
+      "name": "verifyNoMoreInteractions must not be called from @AfterEach / teardown methods",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MAJOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "tests",
+        "p3-standards",
+        "mockito",
+        "brittle-tests"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    },
+    {
+      "key": "p3-java:P3069",
+      "name": "AssertJ chains must not contain a redundant isNotNull()",
+      "repo": "p3-java",
+      "lang": "java",
+      "severity": "MINOR",
+      "status": "READY",
+      "tags": [],
+      "sysTags": [
+        "tests",
+        "assertj",
+        "p3-standards",
+        "clumsy"
+      ],
+      "activeOnCompanyP3Java": true,
+      "activeOnLocalP3Java": true
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+work/
+reports/
+sonar/plugins/*.jar
+*.env
+*.log
