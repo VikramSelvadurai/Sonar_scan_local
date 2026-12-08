@@ -41,11 +41,27 @@ need_sudo() {
   sudo -v
 }
 
+update_apt() {
+  # Update only the Ubuntu archive. A broken extra repository, such as
+  # AnyDesk or PostgreSQL, must not stop Docker from installing.
+  local empty
+  empty="$(mktemp -d)"
+  say "Updating Ubuntu package lists. Extra apt repositories are skipped."
+  if ! sudo apt-get update \
+      -o Dir::Etc::sourcelist=/etc/apt/sources.list \
+      -o Dir::Etc::sourceparts="${empty}" \
+      -o APT::Get::List-Cleanup=0; then
+    say "The Ubuntu archive update failed. Continuing with the package lists already on this machine."
+    sudo apt-get update || say "Some apt repositories failed. Installation will still be attempted."
+  fi
+  rm -rf "${empty}"
+}
+
 install_packages() {
   local packages=("$@")
   need_sudo
   if command -v apt-get >/dev/null 2>&1; then
-    sudo apt-get update
+    update_apt
     sudo apt-get install -y "${packages[@]}"
     return 0
   fi

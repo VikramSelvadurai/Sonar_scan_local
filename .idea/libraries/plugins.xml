@@ -1,0 +1,12 @@
+<component name="libraryTable">
+  <library name="plugins">
+    <CLASSES>
+      <root url="jar://$PROJECT_DIR$/sonar/plugins/sonar-findbugs-plugin-4.6.0.jar!/" />
+      <root url="jar://$PROJECT_DIR$/sonar/plugins/checkstyle-sonar-plugin-13.4.1.jar!/" />
+      <root url="jar://$PROJECT_DIR$/sonar/plugins/sonar-pmd-plugin-4.2.1.jar!/" />
+      <root url="jar://$PROJECT_DIR$/sonar/plugins/p3JavaRules.jar!/" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES />
+  </library>
+</component>
