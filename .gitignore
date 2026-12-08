@@ -1,5 +1,7 @@
 work/
 reports/
 sonar/plugins/*.jar
+__pycache__/
+*.pyc
 *.env
 *.log
