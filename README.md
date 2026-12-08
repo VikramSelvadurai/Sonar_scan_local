@@ -69,7 +69,18 @@ Repository URL: https://github.com/ORG/ADS_BE.git
 Branch name: develop
 ```
 
-The script clones that branch into `work/`, compiles it, and runs the local P3 Java rules. A Gradle build uses `./gradlew build sonar -x generateAllureReport -x allureSingleFile`. The Allure HTML report is not part of the scan. Tests stay under the build's own rules. ADS_BE does not run tests unless the `test` task is on the command line. A Maven build uses `package -DskipTests` and then the Sonar Maven scanner.
+## Scan only a pull request
+
+This scans the commits on the pull request, not the rest of the branch. Pass either a pull request number or the two branch names:
+
+```bash
+./scan.sh --repo https://github.com/ORG/ADS_BE.git --pr 123
+./scan.sh --repo https://github.com/ORG/ADS_BE.git --branch feature/login --base develop
+```
+
+`--pr` reads the base and head from GitHub. A private repository needs `GITHUB_TOKEN` in the environment. The result is a separate local project, so it does not replace the full-branch dashboard. Tests still run, and coverage is reported for the changed files.
+
+The script clones that branch into `work/`, runs the tests, and sends JaCoCo coverage with the P3 Java rules. A Gradle build uses `./gradlew test build -x generateAllureReport -x allureSingleFile`, then `sonar`. ADS_BE writes `build/reports/jacoco/test/jacocoTestReport.xml` only when `test` is on the command line. The Allure HTML report is not part of the scan. A Maven build runs `verify`, then the Sonar Maven scanner.
 
 When the analysis has uploaded, the script writes:
 
