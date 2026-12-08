@@ -71,14 +71,37 @@ Branch name: develop
 
 ## Scan only a pull request
 
-This scans the commits on the pull request, not the rest of the branch. Pass either a pull request number or the two branch names:
+This scans the commits on the pull request, not the rest of the branch. `--pr` accepts the number or the full pull request URL:
 
 ```bash
-./scan.sh --repo https://github.com/ORG/ADS_BE.git --pr 123
+./scan.sh --repo https://github.com/ORG/ADS_BE.git --pr 7610
+./scan.sh --repo https://github.com/ORG/ADS_BE.git --pr https://github.com/ORG/ADS_BE/pull/7610
+./scan.sh --pr https://github.com/ORG/ADS_BE/pull/7610
 ./scan.sh --repo https://github.com/ORG/ADS_BE.git --branch feature/login --base develop
 ```
 
-`--pr` reads the base and head from GitHub. A private repository needs `GITHUB_TOKEN` in the environment. The result is a separate local project, so it does not replace the full-branch dashboard. Tests still run, and coverage is reported for the changed files.
+`--pr` reads the base branch and the head branch from GitHub. The result is a separate local project, so it does not replace the full-branch dashboard. Tests still run, and coverage is reported for the changed files.
+
+ADS_BE is private. When no token is already available, `./scan.sh` stops and asks:
+
+```text
+GitHub token:
+```
+
+Typing is hidden. That token is used for this run to read the pull request and to clone the repository. It is not saved.
+
+Create the token at https://github.com/settings/tokens. A classic token needs the `repo` scope. A fine-grained token needs pull request and contents read access on that repository. If the organization uses single sign-on, open the token and authorize it for `P3-Core-Dev-Team`. Leave the token out of git and out of chat.
+
+To skip the question on later runs, save it once on that machine:
+
+```bash
+mkdir -p ~/.config/ads
+chmod 700 ~/.config/ads
+printf '%s\n' 'GITHUB_TOKEN=ghp_your_token' > ~/.config/ads/github.env
+chmod 600 ~/.config/ads/github.env
+```
+
+`export GITHUB_TOKEN=...` in the same shell also skips the question. `GH_TOKEN` is accepted too.
 
 The script clones that branch into `work/`, runs the tests, and sends JaCoCo coverage with the P3 Java rules. A Gradle build uses `./gradlew test build -x generateAllureReport -x allureSingleFile`, then `sonar`. ADS_BE writes `build/reports/jacoco/test/jacocoTestReport.xml` only when `test` is on the command line. The Allure HTML report is not part of the scan. A Maven build runs `verify`, then the Sonar Maven scanner.
 

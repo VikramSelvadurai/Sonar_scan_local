@@ -6,19 +6,27 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="${SONAR_ENV_FILE:-${HOME}/.config/ads/sonar.env}"
+GITHUB_ENV_FILE="${HOME}/.config/ads/github.env"
 JAVA_HOME_FILE="${HOME}/.config/ads/java-home"
 HOST="http://127.0.0.1:9000"
 
 usage() {
   cat <<EOF
 Usage: ./scan.sh --repo GIT_URL --branch BRANCH
-       ./scan.sh --repo GIT_URL --pr NUMBER
+       ./scan.sh --repo GIT_URL --pr NUMBER_OR_URL
+       ./scan.sh --pr https://github.com/org/ADS_BE/pull/7610
        ./scan.sh --repo GIT_URL --branch BRANCH --base BASE
 
   --repo     Git URL to clone, for example https://github.com/org/ADS_BE.git
   --branch   Branch to scan. For a pull request this is the head branch.
   --base     Base branch. With --branch, only committed changes are scanned.
-  --pr       GitHub pull request number. The script reads its base and head.
+  --pr       GitHub pull request number or full pull request URL.
+             The script reads its base and head.
+
+For a private repository the script stops and asks for a GitHub token.
+The same token is used to read the pull request and to clone the repository.
+Typing is hidden. A saved token in ${HOME}/.config/ads/github.env is used
+instead of asking. GITHUB_TOKEN or GH_TOKEN in the shell is used the same way.
 
 A branch alone scans the whole branch. --pr or --base scans only files
 committed on the head since it diverged from the base. Tests still run so
@@ -116,6 +124,37 @@ print(parts[-1])
 PY
 }
 
+# Uses GITHUB_TOKEN for this command only. The token is not written into the
+# remote URL, the scan log, or the shell history.
+git_cmd() {
+  if [[ -z "${GITHUB_TOKEN:-}" ]]; then
+    git "$@"
+    return
+  fi
+  local token_file askpass rc
+  token_file="$(mktemp)"
+  askpass="$(mktemp)"
+  chmod 600 "${token_file}" "${askpass}"
+  printf '%s\n' "${GITHUB_TOKEN}" > "${token_file}"
+  cat > "${askpass}" <<EOF
+#!/bin/sh
+case "\$1" in
+  *Username*) printf '%s\n' 'x-access-token' ;;
+  *) cat "${token_file}" ;;
+esac
+EOF
+  chmod 700 "${askpass}"
+  set +e
+  GIT_ASKPASS="${askpass}" GIT_TERMINAL_PROMPT=0 \
+    git -c credential.helper= \
+    -c "credential.helper=!f() { printf '%s\n' 'username=x-access-token'; printf '%s\n' \"password=\$(cat '${token_file}')\"; }; f" \
+    "$@"
+  rc=$?
+  set -e
+  rm -f "${token_file}" "${askpass}"
+  return "${rc}"
+}
+
 checkout_branch() {
   local url="$1" branch="$2" dest="$3" base="${4:-}"
   mkdir -p "$(dirname "${dest}")"
@@ -123,36 +162,132 @@ checkout_branch() {
     if [[ ! -d "${dest}/.git" ]]; then
       rm -rf "${dest}"
       say "Cloning ${url} ..."
-      git clone --no-tags "${url}" "${dest}"
+      git_cmd clone --no-tags "${url}" "${dest}"
     else
       say "Updating ${dest} ..."
       git -C "${dest}" remote set-url origin "${url}"
       if git -C "${dest}" rev-parse --is-shallow-repository | grep -qx true; then
         say "Fetching full history so the committed diff can be calculated ..."
-        git -C "${dest}" fetch --unshallow origin
+        git_cmd -C "${dest}" fetch --unshallow origin
       fi
     fi
-    git -C "${dest}" fetch --no-tags origin \
+    git_cmd -C "${dest}" fetch --no-tags origin \
       "+refs/heads/${branch}:refs/remotes/origin/${branch}" \
       "+refs/heads/${base}:refs/remotes/origin/${base}"
     git -C "${dest}" checkout -B "${branch}" "refs/remotes/origin/${branch}" >&2
   elif [[ -d "${dest}/.git" ]]; then
     say "Updating ${dest} to origin/${branch} ..."
     git -C "${dest}" remote set-url origin "${url}"
-    git -C "${dest}" fetch --depth 1 origin "${branch}"
+    git_cmd -C "${dest}" fetch --depth 1 origin "${branch}"
     git -C "${dest}" checkout -B "${branch}" FETCH_HEAD >&2
   else
     rm -rf "${dest}"
     say "Cloning ${url} branch ${branch} ..."
-    git clone --depth 1 --branch "${branch}" --single-branch "${url}" "${dest}"
+    git_cmd clone --depth 1 --branch "${branch}" --single-branch "${url}" "${dest}"
   fi
   git -C "${dest}" rev-parse HEAD
+}
+
+prompt_github_token() {
+  if [[ -n "${GITHUB_TOKEN:-}" || -n "${GH_TOKEN:-}" ]]; then
+    if [[ -z "${GITHUB_TOKEN:-}" ]]; then
+      GITHUB_TOKEN="${GH_TOKEN}"
+      export GITHUB_TOKEN
+    fi
+    return
+  fi
+  if [[ ! -t 0 || ! -t 1 ]]; then
+    say "A GitHub token is required to read this private pull request."
+    say "This terminal cannot ask for it. Export GITHUB_TOKEN, or put it in ${GITHUB_ENV_FILE}."
+    exit 1
+  fi
+  local token
+  say "GitHub needs a token to read pull request ${PR} and to clone the private repository."
+  say "Create one at https://github.com/settings/tokens with the repo scope."
+  say "If the organization uses single sign-on, authorize the token for that organization."
+  say "The token is used for this run only. Input is hidden."
+  if ! read -r -s -p "GitHub token: " token; then
+    printf '\n' >&2
+    say "GitHub token was not entered."
+    exit 1
+  fi
+  printf '\n' >&2
+  token="${token#GITHUB_TOKEN=}"
+  token="${token#GH_TOKEN=}"
+  token="${token%\"}"
+  token="${token#\"}"
+  token="${token%\'}"
+  token="${token#\'}"
+  if [[ -z "${token}" ]]; then
+    say "GitHub token is empty."
+    exit 1
+  fi
+  GITHUB_TOKEN="${token}"
+  export GITHUB_TOKEN
+}
+
+load_github_token() {
+  if [[ -n "${GITHUB_TOKEN:-}${GH_TOKEN:-}" ]]; then
+    if [[ -z "${GITHUB_TOKEN:-}" ]]; then
+      GITHUB_TOKEN="${GH_TOKEN}"
+      export GITHUB_TOKEN
+    fi
+    return
+  fi
+  if [[ ! -f "${GITHUB_ENV_FILE}" ]]; then
+    return
+  fi
+  local line key value
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    [[ -z "${line}" || "${line}" == \#* || "${line}" != *=* ]] && continue
+    key="${line%%=*}"
+    value="${line#*=}"
+    value="${value%\"}"
+    value="${value#\"}"
+    value="${value%\'}"
+    value="${value#\'}"
+    case "${key}" in
+      GITHUB_TOKEN|GH_TOKEN)
+        printf -v "${key}" '%s' "${value}"
+        export "${key?}"
+        ;;
+    esac
+  done < "${GITHUB_ENV_FILE}"
+}
+
+repo_identity() {
+  local url="$1"
+  url="${url%.git}"
+  url="${url%/}"
+  url="${url#https://}"
+  url="${url#http://}"
+  url="${url#git@}"
+  url="${url/:/\/}"
+  printf '%s' "${url,,}"
+}
+
+# Sets PR to the number. Sets PR_REPO when the argument is a pull request URL.
+parse_pr_argument() {
+  local raw="$1"
+  PR_REPO=""
+  raw="${raw%%\?*}"
+  if [[ "${raw}" =~ ^#?([0-9]+)$ ]]; then
+    PR="${BASH_REMATCH[1]}"
+    return 0
+  fi
+  if [[ "${raw}" =~ ^(https?://)?github\.com/([^/]+)/([^/]+)/pull/([0-9]+)(/.*)?$ ]]; then
+    local name="${BASH_REMATCH[3]%.git}"
+    PR="${BASH_REMATCH[4]}"
+    PR_REPO="https://github.com/${BASH_REMATCH[2]}/${name}.git"
+    return 0
+  fi
+  return 1
 }
 
 resolve_pull_request() {
   local repo_url="$1" pr_number="$2"
   python3 - "${repo_url}" "${pr_number}" <<'PY'
-import json, os, sys, urllib.request
+import json, os, sys, urllib.error, urllib.request
 repo_url, pr_number = sys.argv[1], sys.argv[2]
 url = repo_url.rstrip("/")
 if url.endswith(".git"):
@@ -172,14 +307,27 @@ request = urllib.request.Request(api, headers={
 token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
 if token:
     request.add_header("Authorization", "Bearer " + token)
+token_file = os.path.expanduser("~/.config/ads/github.env")
 try:
     with urllib.request.urlopen(request, timeout=30) as response:
         payload = json.loads(response.read().decode())
+except urllib.error.HTTPError as error:
+    if error.code == 404 and not token:
+        raise SystemExit(
+            f"Could not read pull request {pr_number}: HTTP 404.\n"
+            "A private repository returns 404 when no token is set.\n"
+            "Run ./scan.sh again and enter the token when the script asks.\n"
+            f"To skip the question next time, put GITHUB_TOKEN=... in {token_file}."
+        )
+    if error.code == 404:
+        raise SystemExit(
+            f"Could not read pull request {pr_number}: HTTP 404.\n"
+            "The token is set, but GitHub still hid this pull request.\n"
+            "Check the number, the repository, and that the token is authorized for the organization."
+        )
+    raise SystemExit(f"Could not read pull request {pr_number}: HTTP {error.code}")
 except Exception as error:
-    raise SystemExit(
-        f"Could not read pull request {pr_number}: {error}\n"
-        "For a private repository, set GITHUB_TOKEN, or pass --branch and --base."
-    )
+    raise SystemExit(f"Could not read pull request {pr_number}: {error}")
 print(payload["base"]["ref"])
 print(payload["head"]["ref"])
 PY
@@ -301,7 +449,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --pr)
-      PR="${2:?--pr needs a pull request number}"
+      PR="${2:?--pr needs a pull request number or a GitHub pull request URL}"
       shift 2
       ;;
     -h|--help)
@@ -336,10 +484,20 @@ if [[ -z "${REPO}" ]]; then
   read -r -p "Repository URL: " REPO
 fi
 if [[ -n "${PR}" ]]; then
-  if [[ ! "${PR}" =~ ^[0-9]+$ ]]; then
-    say "--pr must be a pull request number."
+  if ! parse_pr_argument "${PR}"; then
+    say "--pr must be a pull request number or a GitHub pull request URL."
+    say "Example: --pr 7610"
+    say "Example: --pr https://github.com/ORG/ADS_BE/pull/7610"
     exit 2
   fi
+  if [[ -n "${PR_REPO}" && -z "${REPO}" ]]; then
+    REPO="${PR_REPO}"
+  elif [[ -n "${PR_REPO}" && "$(repo_identity "${REPO}")" != "$(repo_identity "${PR_REPO}")" ]]; then
+    say "Using the repository from the pull request URL: ${PR_REPO}"
+    REPO="${PR_REPO}"
+  fi
+  load_github_token
+  prompt_github_token
   mapfile -t PR_REFS < <(resolve_pull_request "${REPO}" "${PR}")
   if [[ "${#PR_REFS[@]}" -lt 2 || -z "${PR_REFS[0]}" || -z "${PR_REFS[1]}" ]]; then
     say "Could not resolve pull request ${PR}."
