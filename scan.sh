@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Clone a Git repository and branch, scan that copy with the local SonarQube,
-# and write a report. This does not modify the clone's original checkout
-# outside Sonar_scan_local/work, and it does not upload to the company server.
+# and write a report. A new scan resets the copy under Sonar_scan_local/work
+# so a previous scan cannot block checkout. It does not modify a checkout
+# outside that work directory, and it does not upload to the company server.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -155,6 +156,20 @@ EOF
   return "${rc}"
 }
 
+# The scan copy is disposable. Drop edits left in it so checkout can move
+# to the requested branch. This never runs outside Sonar_scan_local/work.
+discard_scan_checkout() {
+  local dest="$1"
+  if [[ ! -d "${dest}/.git" ]]; then
+    return 0
+  fi
+  if [[ -n "$(git -C "${dest}" status --porcelain)" ]]; then
+    say "Discarding local edits in the scan copy ${dest} ..."
+  fi
+  git -C "${dest}" reset --hard >&2
+  git -C "${dest}" clean -fd >&2
+}
+
 checkout_branch() {
   local url="$1" branch="$2" dest="$3" base="${4:-}"
   mkdir -p "$(dirname "${dest}")"
@@ -174,6 +189,7 @@ checkout_branch() {
     git_cmd -C "${dest}" fetch --no-tags origin \
       "+refs/heads/${branch}:refs/remotes/origin/${branch}" \
       "+refs/heads/${base}:refs/remotes/origin/${base}"
+    discard_scan_checkout "${dest}"
     git -C "${dest}" checkout -B "${branch}" "refs/remotes/origin/${branch}" >&2
     # Sonar resolves the new-code reference as a local branch name.
     git -C "${dest}" branch -f "${base}" "refs/remotes/origin/${base}"
@@ -181,6 +197,7 @@ checkout_branch() {
     say "Updating ${dest} to origin/${branch} ..."
     git -C "${dest}" remote set-url origin "${url}"
     git_cmd -C "${dest}" fetch --depth 1 origin "${branch}"
+    discard_scan_checkout "${dest}"
     git -C "${dest}" checkout -B "${branch}" FETCH_HEAD >&2
   else
     rm -rf "${dest}"
