@@ -371,8 +371,11 @@ prepare_reference_project() {
   fi
   rm -f "${SONAR_HTTP_BODY}"
 
+  # Community Build keeps this on the main branch. The project-level
+  # endpoint stays on the inherited Previous version and is the wrong check.
   sonar_curl POST "/api/new_code_periods/set" \
     --data-urlencode "project=${project}" \
+    --data-urlencode "branch=main" \
     --data-urlencode "type=REFERENCE_BRANCH" \
     --data-urlencode "value=${base}"
   if [[ "${SONAR_HTTP_CODE}" != "200" && "${SONAR_HTTP_CODE}" != "204" ]]; then
@@ -385,18 +388,20 @@ prepare_reference_project() {
   fi
   rm -f "${SONAR_HTTP_BODY}"
 
-  sonar_curl GET "/api/new_code_periods/show?project=$(python3 -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1]))' "${project}")"
+  local query
+  query="$(python3 -c 'import urllib.parse,sys; print(urllib.parse.urlencode({"project": sys.argv[1], "branch": "main"}))' "${project}")"
+  sonar_curl GET "/api/new_code_periods/show?${query}"
   if [[ "${SONAR_HTTP_CODE}" != "200" ]] || ! python3 - "${base}" "${SONAR_HTTP_BODY}" <<'PY'
 import json, sys
 base, path = sys.argv[1], sys.argv[2]
 payload = json.loads(open(path, encoding="utf-8").read())
 period = payload.get("newCodePeriod") or payload
 ok = period.get("type") == "REFERENCE_BRANCH" and period.get("value") == base
-print(f"type={period.get('type')} value={period.get('value')}")
+print(f"branch={period.get('branchKey', 'main')} type={period.get('type')} value={period.get('value')}")
 sys.exit(0 if ok else 1)
 PY
   then
-    say "New code is not the base branch ${base}."
+    say "New code on branch main is not the base branch ${base}."
     head -c 400 "${SONAR_HTTP_BODY}" >&2 || true
     printf '\n' >&2
     rm -f "${SONAR_HTTP_BODY}"
