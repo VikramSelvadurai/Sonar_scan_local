@@ -87,7 +87,33 @@ def main() -> int:
     metric_values = {}
     if measure_status == 200:
         for item in measures.get("component", {}).get("measures", []):
-            metric_values[item.get("metric")] = item.get("value")
+            value = item.get("value")
+            if value is None and isinstance(item.get("period"), dict):
+                value = item["period"].get("value")
+            metric_values[item.get("metric")] = value
+
+    p3_new = None
+    new_code_type = ""
+    new_code_value = ""
+    if new_code_only:
+        p3_status, p3_issues = get(
+            host,
+            token,
+            "/api/issues/search?componentKeys="
+            + urllib.parse.quote(project_key)
+            + "&resolved=false&tags=p3-standards&inNewCodePeriod=true&ps=1",
+        )
+        if p3_status == 200:
+            p3_new = p3_issues.get("total")
+        period_status, period = get(
+            host,
+            token,
+            "/api/new_code_periods/show?project=" + urllib.parse.quote(project_key),
+        )
+        if period_status == 200:
+            current = period.get("newCodePeriod") or period
+            new_code_type = current.get("type") or ""
+            new_code_value = current.get("value") or ""
 
     conditions = []
     gate_value = "UNKNOWN"
@@ -117,7 +143,7 @@ def main() -> int:
     dashboard = f"{host}/dashboard?id={urllib.parse.quote(project_key)}"
     issues_page = dashboard.replace("/dashboard?", "/project/issues?", 1)
     if new_code_only:
-        issues_page += "&inNewCodePeriod=true&issueStatuses=OPEN,CONFIRMED"
+        issues_page += "&inNewCodePeriod=true&issueStatuses=OPEN,CONFIRMED&tags=p3-standards"
     payload = {
         "generatedAt": generated,
         "host": host,
@@ -132,6 +158,9 @@ def main() -> int:
         "conditions": conditions,
         "measures": metric_values,
         "issueCount": total_issues,
+        "p3StandardsOnNewCode": p3_new,
+        "newCodeType": new_code_type,
+        "newCodeValue": new_code_value,
         "issuesBySeverity": severities,
         "issuesByType": types,
         "sampleIssues": examples,
@@ -157,6 +186,9 @@ def main() -> int:
     ]
     if new_code_only:
         lines.insert(6, "- Scope: new code, the committed diff against the base branch")
+        lines.insert(7, f"- New code definition: `{new_code_type or 'unknown'}` `{new_code_value}`")
+        lines.insert(8, f"- P3 standards on new code: **{p3_new if p3_new is not None else 'n/a'}**")
+        lines.insert(9, f"- New coverage: **{metric_values.get('new_coverage', 'n/a')}%**")
         labels = [
             ("new_lines", "New lines"),
             ("new_coverage", "New coverage %"),
@@ -212,6 +244,11 @@ def main() -> int:
     print(out)
     print(json_path)
     print(f"QUALITY_GATE {gate_value}")
+    if new_code_only:
+        print(f"P3_NEW_ISSUES {p3_new if p3_new is not None else 'None'}")
+        print(f"NEW_LINES {metric_values.get('new_lines', 'None')}")
+        print(f"NEW_COVERAGE {metric_values.get('new_coverage', 'None')}")
+        print(f"NEW_CODE_TYPE {new_code_type or 'None'}")
     return 0
 
 

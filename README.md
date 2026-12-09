@@ -82,7 +82,7 @@ This scans the commits on the pull request, not the rest of the branch. `--pr` a
 
 `--pr` reads the base branch and the head branch from GitHub. The result is a separate local project, so it does not replace the full-branch dashboard. Tests still run, and coverage is reported for the changed files.
 
-The quality gate for a pull request uses only the committed diff against the base branch. An issue on a line the pull request did not change stays on overall code and does not fail the gate. The report and the "New code" link list those new-code issues. A full-branch scan, without `--pr` or `--base`, still analyzes the whole branch.
+A pull request scan compares the checkout with the base branch and reports two numbers that correspond to the company pull request: the `p3-standards` issue count on new code, and coverage on new code. Tests run first so JaCoCo XML is uploaded. The Issues page without the new-code filter still lists every open issue in the uploaded files. That larger count is not the pull request result. A full-branch scan, without `--pr` or `--base`, still analyzes the whole branch.
 
 ADS_BE is private. When no token is already available, `./scan.sh` stops and asks:
 

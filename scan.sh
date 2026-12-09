@@ -335,26 +335,75 @@ print(payload["head"]["ref"])
 PY
 }
 
-set_new_code_reference() {
-  local project="$1" base="$2" body code
+sonar_curl() {
+  local method="$1" path="$2"
+  shift 2
+  local body code
   body="$(mktemp)"
   code="$(curl -sS -o "${body}" -w '%{http_code}' \
     -H "Authorization: Basic $(printf '%s' "${SONAR_TOKEN}:" | base64 -w 0)" \
-    -X POST \
+    -X "${method}" \
+    "$@" \
+    "${HOST}${path}" || true)"
+  SONAR_HTTP_CODE="${code}"
+  SONAR_HTTP_BODY="${body}"
+}
+
+# Community Build has no pull-request decoration. The matching scope is the
+# project's new-code period set to the pull request base branch. The scanner
+# then marks only lines that differ from that git branch as new code, which
+# is what the quality gate, new coverage, and the new-code issue list use.
+prepare_reference_project() {
+  local project="$1" name="$2" base="$3"
+  sonar_curl POST "/api/projects/create" \
+    --data-urlencode "project=${project}" \
+    --data-urlencode "name=${name}"
+  if [[ "${SONAR_HTTP_CODE}" == "200" || "${SONAR_HTTP_CODE}" == "204" ]]; then
+    say "Created Sonar project ${project}"
+  elif grep -qi 'already exists' "${SONAR_HTTP_BODY}"; then
+    say "Sonar project ${project} already exists"
+  else
+    say "Could not create Sonar project ${project} (HTTP ${SONAR_HTTP_CODE})."
+    head -c 400 "${SONAR_HTTP_BODY}" >&2 || true
+    printf '\n' >&2
+    rm -f "${SONAR_HTTP_BODY}"
+    exit 1
+  fi
+  rm -f "${SONAR_HTTP_BODY}"
+
+  sonar_curl POST "/api/new_code_periods/set" \
     --data-urlencode "project=${project}" \
     --data-urlencode "type=REFERENCE_BRANCH" \
-    --data-urlencode "value=${base}" \
-    "${HOST}/api/new_code_periods/set" || true)"
-  if [[ "${code}" == "200" || "${code}" == "204" ]]; then
-    say "New code reference saved: ${base}"
-  elif [[ "${code}" == "404" ]]; then
-    say "The project is new. This analysis will compare new code with ${base}."
-  else
-    say "Could not save the new-code reference (HTTP ${code}). The analysis still sends it."
-    head -c 300 "${body}" >&2 || true
+    --data-urlencode "value=${base}"
+  if [[ "${SONAR_HTTP_CODE}" != "200" && "${SONAR_HTTP_CODE}" != "204" ]]; then
+    say "Sonar rejected the new-code base branch ${base} (HTTP ${SONAR_HTTP_CODE})."
+    say "Without that setting the new-code page stays at 0 and the other page lists every issue."
+    head -c 400 "${SONAR_HTTP_BODY}" >&2 || true
     printf '\n' >&2
+    rm -f "${SONAR_HTTP_BODY}"
+    exit 1
   fi
-  rm -f "${body}"
+  rm -f "${SONAR_HTTP_BODY}"
+
+  sonar_curl GET "/api/new_code_periods/show?project=$(python3 -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1]))' "${project}")"
+  if [[ "${SONAR_HTTP_CODE}" != "200" ]] || ! python3 - "${base}" "${SONAR_HTTP_BODY}" <<'PY'
+import json, sys
+base, path = sys.argv[1], sys.argv[2]
+payload = json.loads(open(path, encoding="utf-8").read())
+period = payload.get("newCodePeriod") or payload
+ok = period.get("type") == "REFERENCE_BRANCH" and period.get("value") == base
+print(f"type={period.get('type')} value={period.get('value')}")
+sys.exit(0 if ok else 1)
+PY
+  then
+    say "New code is not the base branch ${base}."
+    head -c 400 "${SONAR_HTTP_BODY}" >&2 || true
+    printf '\n' >&2
+    rm -f "${SONAR_HTTP_BODY}"
+    exit 1
+  fi
+  rm -f "${SONAR_HTTP_BODY}"
+  say "New code reference saved: ${base}"
 }
 
 committed_inclusions() {
@@ -392,10 +441,19 @@ run_gradle() {
     # for Sonar. Allure HTML is excluded because its CLI fails on Java 25.
     # --continue still writes coverage when one module's tests fail.
     set +e
-    "${runner}" test build --continue --console=plain --stacktrace \
+    "${runner}" test jacocoTestReport build --continue --console=plain --stacktrace \
       -x sonar -x generateAllureReport -x allureSingleFile
     test_rc=$?
     set -e
+    jacoco_count="$(find . -path '*/reports/jacoco/test/jacocoTestReport.xml' | wc -l)"
+    jacoco_count="${jacoco_count// /}"
+    say "JaCoCo XML reports: ${jacoco_count}"
+    if [[ -n "${JACOCO_COUNT_FILE:-}" ]]; then
+      printf '%s\n' "${jacoco_count}" > "${JACOCO_COUNT_FILE}"
+    fi
+    if [[ "${jacoco_count}" == "0" ]]; then
+      say "No JaCoCo XML was written. New coverage will be missing, so this scan cannot match the server."
+    fi
     # --info is only on the scan. Gradle otherwise hides the scanner reason
     # and the task ends with "The analysis has failed" and no cause.
     scope=()
@@ -403,7 +461,12 @@ run_gradle() {
       scope+=("-Dsonar.inclusions=${SONAR_INCLUSIONS}")
     fi
     if [[ -n "${BASE:-}" ]]; then
-      scope+=("-Dsonar.newCode.referenceBranch=${BASE}")
+      scope+=(
+        "-Dsonar.newCode.referenceBranch=${BASE}"
+        "-Dsonar.scm.provider=git"
+        "-Dsonar.scm.disabled=false"
+        "-Dsonar.scm.forceReloadAll=true"
+      )
     fi
     "${runner}" sonar --info --console=plain \
       -Dsonar.projectKey="${project_key}" \
@@ -438,12 +501,23 @@ run_maven() {
     ${runner} -B verify
     test_rc=$?
     set -e
+    jacoco_count="$(find . -name 'jacoco.xml' -o -name 'jacocoTestReport.xml' | wc -l)"
+    jacoco_count="${jacoco_count// /}"
+    say "JaCoCo XML reports: ${jacoco_count}"
+    if [[ -n "${JACOCO_COUNT_FILE:-}" ]]; then
+      printf '%s\n' "${jacoco_count}" > "${JACOCO_COUNT_FILE}"
+    fi
     scope=()
     if [[ -n "${SONAR_INCLUSIONS:-}" ]]; then
       scope+=("-Dsonar.inclusions=${SONAR_INCLUSIONS}")
     fi
     if [[ -n "${BASE:-}" ]]; then
-      scope+=("-Dsonar.newCode.referenceBranch=${BASE}")
+      scope+=(
+        "-Dsonar.newCode.referenceBranch=${BASE}"
+        "-Dsonar.scm.provider=git"
+        "-Dsonar.scm.disabled=false"
+        "-Dsonar.scm.forceReloadAll=true"
+      )
     fi
     ${runner} -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar \
       -Dsonar.projectKey="${project_key}" \
@@ -581,6 +655,7 @@ if [[ -n "${BASE}" ]]; then
 fi
 say "Project key: ${PROJECT_KEY}"
 
+JACOCO_COUNT_FILE="$(mktemp)"
 COMMIT="$(checkout_branch "${REPO}" "${BRANCH}" "${DEST}" "${BASE}")"
 say "Commit     : ${COMMIT}"
 
@@ -593,9 +668,9 @@ if [[ -n "${BASE}" ]]; then
     say "No committed source changes between ${BASE} and ${BRANCH}. Nothing to scan."
     exit 0
   fi
-  say "Scanning committed changes only."
-  say "The quality gate uses the diff against ${BASE}. Issues on unchanged lines do not fail it."
-  set_new_code_reference "${PROJECT_KEY}" "${BASE}"
+  say "Scanning the committed diff against ${BASE}."
+  say "The result to compare with the server is p3-standards on new code, plus new coverage."
+  prepare_reference_project "${PROJECT_KEY}" "${PROJECT_NAME}" "${BASE}"
 fi
 
 set +e
@@ -617,14 +692,41 @@ if [[ -f "${LOG}" ]] && grep -Eq "ANALYSIS SUCCESSFUL|EXECUTION SUCCESS|QUALITY 
   if [[ -n "${BASE}" ]]; then
     report_args+=("new-code")
   fi
-  python3 "${ROOT}/sonar/report.py" "${report_args[@]}"
+  report_log="$(mktemp)"
+  python3 "${ROOT}/sonar/report.py" "${report_args[@]}" | tee "${report_log}"
   say "Dashboard  : ${HOST}/dashboard?id=${PROJECT_KEY}"
   if [[ -n "${BASE}" ]]; then
-    say "New code  : ${HOST}/project/issues?id=${PROJECT_KEY}&inNewCodePeriod=true&issueStatuses=OPEN,CONFIRMED"
-    set_new_code_reference "${PROJECT_KEY}" "${BASE}"
+    p3_url="${HOST}/project/issues?id=${PROJECT_KEY}&inNewCodePeriod=true&issueStatuses=OPEN,CONFIRMED&tags=p3-standards"
+    say "P3 new code: ${p3_url}"
+    new_lines="$(awk '/^NEW_LINES / { print $2 }' "${report_log}")"
+    p3_count="$(awk '/^P3_NEW_ISSUES / { print $2 }' "${report_log}")"
+    new_coverage="$(awk '/^NEW_COVERAGE / { print $2 }' "${report_log}")"
+    say "P3 standards on new code: ${p3_count:-missing}"
+    say "New coverage: ${new_coverage:-missing}"
+    say "New lines: ${new_lines:-missing}"
+    rm -f "${report_log}"
+    jacoco_count="0"
+    if [[ -f "${JACOCO_COUNT_FILE}" ]]; then
+      jacoco_count="$(cat "${JACOCO_COUNT_FILE}")"
+    fi
+    rm -f "${JACOCO_COUNT_FILE}"
+    if [[ -z "${new_lines}" || "${new_lines}" == "0" || "${new_lines}" == "None" ]]; then
+      say "New code is empty. The page without inNewCodePeriod still shows every issue, and the new-code page shows 0."
+      say "That pair is not the server pull-request result. Search the scan log for: Could not find ref, and Load New Code definition."
+      exit 2
+    fi
+    if [[ "${jacoco_count}" == "0" || -z "${new_coverage}" || "${new_coverage}" == "None" ]]; then
+      say "New coverage was not imported. Run the tests so JaCoCo writes jacocoTestReport.xml, then scan again."
+      exit 2
+    fi
+    say "Compare ${p3_count} with the company pull request filtered by tag p3-standards."
+    say "Compare new coverage ${new_coverage}% with the company pull request coverage on new code."
+  else
+    rm -f "${report_log}" "${JACOCO_COUNT_FILE}"
   fi
   if [[ "${SCAN_STATUS}" -ne 0 ]]; then
-    say "The scan finished and the report was written. The quality gate is not green, or Gradle returned ${SCAN_STATUS}."
+    say "The scan finished and the report was written. The quality gate is not green, or the build returned ${SCAN_STATUS}."
+    exit "${SCAN_STATUS}"
   fi
   exit 0
 fi
