@@ -175,6 +175,8 @@ checkout_branch() {
       "+refs/heads/${branch}:refs/remotes/origin/${branch}" \
       "+refs/heads/${base}:refs/remotes/origin/${base}"
     git -C "${dest}" checkout -B "${branch}" "refs/remotes/origin/${branch}" >&2
+    # Sonar resolves the new-code reference as a local branch name.
+    git -C "${dest}" branch -f "${base}" "refs/remotes/origin/${base}"
   elif [[ -d "${dest}/.git" ]]; then
     say "Updating ${dest} to origin/${branch} ..."
     git -C "${dest}" remote set-url origin "${url}"
@@ -333,6 +335,28 @@ print(payload["head"]["ref"])
 PY
 }
 
+set_new_code_reference() {
+  local project="$1" base="$2" body code
+  body="$(mktemp)"
+  code="$(curl -sS -o "${body}" -w '%{http_code}' \
+    -H "Authorization: Basic $(printf '%s' "${SONAR_TOKEN}:" | base64 -w 0)" \
+    -X POST \
+    --data-urlencode "project=${project}" \
+    --data-urlencode "type=REFERENCE_BRANCH" \
+    --data-urlencode "value=${base}" \
+    "${HOST}/api/new_code_periods/set" || true)"
+  if [[ "${code}" == "200" || "${code}" == "204" ]]; then
+    say "New code reference saved: ${base}"
+  elif [[ "${code}" == "404" ]]; then
+    say "The project is new. This analysis will compare new code with ${base}."
+  else
+    say "Could not save the new-code reference (HTTP ${code}). The analysis still sends it."
+    head -c 300 "${body}" >&2 || true
+    printf '\n' >&2
+  fi
+  rm -f "${body}"
+}
+
 committed_inclusions() {
   local dest="$1" base="$2"
   local files
@@ -378,6 +402,9 @@ run_gradle() {
     if [[ -n "${SONAR_INCLUSIONS:-}" ]]; then
       scope+=("-Dsonar.inclusions=${SONAR_INCLUSIONS}")
     fi
+    if [[ -n "${BASE:-}" ]]; then
+      scope+=("-Dsonar.newCode.referenceBranch=${BASE}")
+    fi
     "${runner}" sonar --info --console=plain \
       -Dsonar.projectKey="${project_key}" \
       -Dsonar.projectName="${project_name}" \
@@ -414,6 +441,9 @@ run_maven() {
     scope=()
     if [[ -n "${SONAR_INCLUSIONS:-}" ]]; then
       scope+=("-Dsonar.inclusions=${SONAR_INCLUSIONS}")
+    fi
+    if [[ -n "${BASE:-}" ]]; then
+      scope+=("-Dsonar.newCode.referenceBranch=${BASE}")
     fi
     ${runner} -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar \
       -Dsonar.projectKey="${project_key}" \
@@ -564,6 +594,8 @@ if [[ -n "${BASE}" ]]; then
     exit 0
   fi
   say "Scanning committed changes only."
+  say "The quality gate uses the diff against ${BASE}. Issues on unchanged lines do not fail it."
+  set_new_code_reference "${PROJECT_KEY}" "${BASE}"
 fi
 
 set +e
@@ -581,9 +613,16 @@ set -e
 
 if [[ -f "${LOG}" ]] && grep -Eq "ANALYSIS SUCCESSFUL|EXECUTION SUCCESS|QUALITY GATE STATUS" "${LOG}"; then
   say "Analysis uploaded. Writing the report ..."
-  python3 "${ROOT}/sonar/report.py" \
-    "${ENV_FILE}" "${HOST}" "${PROJECT_KEY}" "${PROJECT_NAME}" "${BRANCH}" "${COMMIT}" "${REPORT}"
+  report_args=("${ENV_FILE}" "${HOST}" "${PROJECT_KEY}" "${PROJECT_NAME}" "${BRANCH}" "${COMMIT}" "${REPORT}")
+  if [[ -n "${BASE}" ]]; then
+    report_args+=("new-code")
+  fi
+  python3 "${ROOT}/sonar/report.py" "${report_args[@]}"
   say "Dashboard  : ${HOST}/dashboard?id=${PROJECT_KEY}"
+  if [[ -n "${BASE}" ]]; then
+    say "New code  : ${HOST}/project/issues?id=${PROJECT_KEY}&inNewCodePeriod=true&issueStatuses=OPEN,CONFIRMED"
+    set_new_code_reference "${PROJECT_KEY}" "${BASE}"
+  fi
   if [[ "${SCAN_STATUS}" -ne 0 ]]; then
     say "The scan finished and the report was written. The quality gate is not green, or Gradle returned ${SCAN_STATUS}."
   fi

@@ -14,7 +14,9 @@ from pathlib import Path
 
 METRICS = (
     "ncloc,coverage,duplicated_lines_density,bugs,vulnerabilities,"
-    "code_smells,security_hotspots"
+    "code_smells,security_hotspots,new_lines,new_coverage,"
+    "new_duplicated_lines_density,new_violations,new_bugs,"
+    "new_vulnerabilities,new_code_smells,new_security_hotspots"
 )
 
 
@@ -47,13 +49,14 @@ def facet_map(facets: list, name: str) -> dict[str, int]:
 
 
 def main() -> int:
-    if len(sys.argv) != 8:
+    if len(sys.argv) not in (8, 9):
         print(
-            "usage: report.py ENV HOST PROJECT_KEY PROJECT_NAME BRANCH COMMIT OUTPUT",
+            "usage: report.py ENV HOST PROJECT_KEY PROJECT_NAME BRANCH COMMIT OUTPUT [new-code]",
             file=sys.stderr,
         )
         return 2
-    env_path, host, project_key, project_name, branch, commit, output = sys.argv[1:]
+    env_path, host, project_key, project_name, branch, commit, output = sys.argv[1:8]
+    new_code_only = len(sys.argv) == 9 and sys.argv[8] == "new-code"
     env = load_env(Path(env_path))
     token = env["SONAR_TOKEN"]
     out = Path(output)
@@ -77,7 +80,8 @@ def main() -> int:
         token,
         "/api/issues/search?componentKeys="
         + urllib.parse.quote(project_key)
-        + "&resolved=false&ps=20&facets=severities,types",
+        + "&resolved=false&ps=20&facets=severities,types"
+        + ("&inNewCodePeriod=true" if new_code_only else ""),
     )
 
     metric_values = {}
@@ -111,6 +115,9 @@ def main() -> int:
 
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     dashboard = f"{host}/dashboard?id={urllib.parse.quote(project_key)}"
+    issues_page = dashboard.replace("/dashboard?", "/project/issues?", 1)
+    if new_code_only:
+        issues_page += "&inNewCodePeriod=true&issueStatuses=OPEN,CONFIRMED"
     payload = {
         "generatedAt": generated,
         "host": host,
@@ -119,6 +126,8 @@ def main() -> int:
         "branch": branch,
         "commit": commit,
         "dashboard": dashboard,
+        "issuesPage": issues_page,
+        "newCodeOnly": new_code_only,
         "qualityGate": gate_value,
         "conditions": conditions,
         "measures": metric_values,
@@ -139,21 +148,35 @@ def main() -> int:
         f"- Project key: `{project_key}`",
         f"- Quality gate: **{gate_value}**",
         f"- Dashboard: {dashboard}",
+        f"- Issues: {issues_page}",
         "",
         "## Measures",
         "",
         "| Measure | Value |",
         "|---|---|",
     ]
-    labels = [
-        ("ncloc", "Lines of code"),
-        ("coverage", "Coverage %"),
-        ("duplicated_lines_density", "Duplicated lines %"),
-        ("bugs", "Bugs"),
-        ("vulnerabilities", "Vulnerabilities"),
-        ("code_smells", "Code smells"),
-        ("security_hotspots", "Security hotspots"),
-    ]
+    if new_code_only:
+        lines.insert(6, "- Scope: new code, the committed diff against the base branch")
+        labels = [
+            ("new_lines", "New lines"),
+            ("new_coverage", "New coverage %"),
+            ("new_duplicated_lines_density", "New duplicated lines %"),
+            ("new_violations", "New violations"),
+            ("new_bugs", "New bugs"),
+            ("new_vulnerabilities", "New vulnerabilities"),
+            ("new_code_smells", "New code smells"),
+            ("new_security_hotspots", "New security hotspots"),
+        ]
+    else:
+        labels = [
+            ("ncloc", "Lines of code"),
+            ("coverage", "Coverage %"),
+            ("duplicated_lines_density", "Duplicated lines %"),
+            ("bugs", "Bugs"),
+            ("vulnerabilities", "Vulnerabilities"),
+            ("code_smells", "Code smells"),
+            ("security_hotspots", "Security hotspots"),
+        ]
     for key, label in labels:
         lines.append(f"| {label} | {metric_values.get(key, 'n/a')} |")
     lines.extend(["", "## Quality gate", ""])
@@ -169,7 +192,7 @@ def main() -> int:
             )
     else:
         lines.append("No quality gate result was returned. The analysis may still be processing.")
-    lines.extend(["", "## Open issues", ""])
+    lines.extend(["", "## Open issues on new code" if new_code_only else "## Open issues", ""])
     lines.append(f"Total open issues: {total_issues if total_issues is not None else 'n/a'}")
     if severities:
         lines.append("By severity: " + ", ".join(f"{name} {count}" for name, count in sorted(severities.items())))
