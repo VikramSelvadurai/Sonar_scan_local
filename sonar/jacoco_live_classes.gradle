@@ -1,0 +1,80 @@
+// JaCoCo reports in this build replace classDirectories during afterEvaluate by
+// calling .files on a file tree. That call lists only the .class files that
+// already exist, and a class compiled later in the same build never enters the
+// XML. Sonar then scores that source as uncovered. Rebuild the same include
+// and exclude patterns from the classes directories so the list is read when
+// the report runs, after compilation.
+
+import org.gradle.api.file.ConfigurableFileTree
+import org.gradle.api.file.FileCollection
+
+import java.util.ArrayList
+import java.util.Collections
+import java.util.IdentityHashMap
+import java.util.LinkedHashSet
+
+gradle.projectsEvaluated {
+    rootProject.subprojects.each { project ->
+        def report = project.tasks.findByName("jacocoTestReport")
+        if (report == null) {
+            return
+        }
+        if (!project.pluginManager.hasPlugin("java") && !project.pluginManager.hasPlugin("java-library")) {
+            return
+        }
+        def main = project.sourceSets.findByName("main")
+        if (main == null) {
+            return
+        }
+        def trees = []
+        def seen = Collections.newSetFromMap(new IdentityHashMap())
+        def visit
+        visit = { obj ->
+            if (obj == null || !seen.add(obj)) {
+                return
+            }
+            if (obj instanceof ConfigurableFileTree) {
+                trees << obj
+                return
+            }
+            if (obj instanceof FileCollection) {
+                obj.getFrom().each { visit(it) }
+                return
+            }
+            if (obj instanceof Iterable && !(obj instanceof File)) {
+                obj.each { visit(it) }
+            }
+        }
+        try {
+            visit(report.classDirectories)
+            if (trees.isEmpty()) {
+                return
+            }
+            def excludes = new LinkedHashSet<String>()
+            def includes = new LinkedHashSet<String>()
+            def includeAll = false
+            trees.each { tree ->
+                excludes.addAll(tree.excludes)
+                if (tree.includes.isEmpty()) {
+                    includeAll = true
+                } else {
+                    includes.addAll(tree.includes)
+                }
+            }
+            def live = main.output.classesDirs.collect { dir ->
+                def tree = project.fileTree(dir)
+                if (!excludes.isEmpty()) {
+                    tree.exclude(new ArrayList<String>(excludes))
+                }
+                if (!includeAll && !includes.isEmpty()) {
+                    tree.include(new ArrayList<String>(includes))
+                }
+                return tree
+            }
+            report.classDirectories.setFrom(project.files(live))
+            logger.info("JaCoCo class directories for ${project.path} are read at report time (${excludes.size()} exclude patterns)")
+        } catch (RuntimeException ex) {
+            logger.warn("Leaving JaCoCo class directories unchanged for ${project.path}: ${ex.message}")
+        }
+    }
+}

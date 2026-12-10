@@ -191,8 +191,9 @@ checkout_branch() {
       "+refs/heads/${base}:refs/remotes/origin/${base}"
     discard_scan_checkout "${dest}"
     git -C "${dest}" checkout -B "${branch}" "refs/remotes/origin/${branch}" >&2
-    # Sonar resolves the new-code reference as a local branch name.
-    git -C "${dest}" branch -f "${base}" "refs/remotes/origin/${base}"
+    # The base name is the one given on the command line. Sonar and git both
+    # need that local branch, and its creation message must not become the commit id.
+    git -C "${dest}" branch -f "${base}" "refs/remotes/origin/${base}" >&2
   elif [[ -d "${dest}/.git" ]]; then
     say "Updating ${dest} to origin/${branch} ..."
     git -C "${dest}" remote set-url origin "${url}"
@@ -366,10 +367,9 @@ sonar_curl() {
   SONAR_HTTP_BODY="${body}"
 }
 
-# Community Build has no pull-request decoration. The matching scope is the
-# project's new-code period set to the pull request base branch. The scanner
-# then marks only lines that differ from that git branch as new code, which
-# is what the quality gate, new coverage, and the new-code issue list use.
+# The base branch is the one from --base or from the pull request. The server
+# branch key is discovered. Community Build still does not decorate a pull
+# request, so the diff is applied again after the upload.
 prepare_reference_project() {
   local project="$1" name="$2" base="$3"
   sonar_curl POST "/api/projects/create" \
@@ -388,55 +388,65 @@ prepare_reference_project() {
   fi
   rm -f "${SONAR_HTTP_BODY}"
 
-  # Community Build keeps this on the main branch. The project-level
-  # endpoint stays on the inherited Previous version and is the wrong check.
-  sonar_curl POST "/api/new_code_periods/set" \
-    --data-urlencode "project=${project}" \
-    --data-urlencode "branch=main" \
-    --data-urlencode "type=REFERENCE_BRANCH" \
-    --data-urlencode "value=${base}"
-  if [[ "${SONAR_HTTP_CODE}" != "200" && "${SONAR_HTTP_CODE}" != "204" ]]; then
-    say "Sonar rejected the new-code base branch ${base} (HTTP ${SONAR_HTTP_CODE})."
-    say "Without that setting the new-code page stays at 0 and the other page lists every issue."
-    head -c 400 "${SONAR_HTTP_BODY}" >&2 || true
-    printf '\n' >&2
-    rm -f "${SONAR_HTTP_BODY}"
+  local period_log
+  period_log="$(mktemp)"
+  if ! python3 "${ROOT}/sonar/new_code_period.py" "${ENV_FILE}" "${HOST}" "${project}" "${base}" >"${period_log}"; then
+    cat "${period_log}" >&2
+    rm -f "${period_log}"
     exit 1
   fi
-  rm -f "${SONAR_HTTP_BODY}"
-
-  local query
-  query="$(python3 -c 'import urllib.parse,sys; print(urllib.parse.urlencode({"project": sys.argv[1], "branch": "main"}))' "${project}")"
-  sonar_curl GET "/api/new_code_periods/show?${query}"
-  if [[ "${SONAR_HTTP_CODE}" != "200" ]] || ! python3 - "${base}" "${SONAR_HTTP_BODY}" <<'PY'
-import json, sys
-base, path = sys.argv[1], sys.argv[2]
-payload = json.loads(open(path, encoding="utf-8").read())
-period = payload.get("newCodePeriod") or payload
-ok = period.get("type") == "REFERENCE_BRANCH" and period.get("value") == base
-print(f"branch={period.get('branchKey', 'main')} type={period.get('type')} value={period.get('value')}")
-sys.exit(0 if ok else 1)
-PY
-  then
-    say "New code on branch main is not the base branch ${base}."
-    head -c 400 "${SONAR_HTTP_BODY}" >&2 || true
-    printf '\n' >&2
-    rm -f "${SONAR_HTTP_BODY}"
-    exit 1
-  fi
-  rm -f "${SONAR_HTTP_BODY}"
-  say "New code reference saved: ${base}"
+  cat "${period_log}" >&2
+  rm -f "${period_log}"
+  say "New code reference saved from the command line: ${base}"
 }
 
-committed_inclusions() {
-  local dest="$1" base="$2"
-  local files
-  if ! git -C "${dest}" rev-parse --verify --quiet "refs/remotes/origin/${base}" >/dev/null; then
-    say "Base branch origin/${base} is not in the clone."
-    exit 1
+# Tests and formatters edit the scan copy. Put tracked files back before the
+# analysis so blame matches the commit that was requested.
+restore_tracked_files() {
+  local dest="$1"
+  git -C "${dest}" reset --hard HEAD >&2
+  python3 "${ROOT}/sonar/patch_gradle.py" "${dest}"
+}
+
+# jacocoTestReport depends on test. When a test worker aborts, Gradle skips the
+# report and the next analysis imports the previous XML. Rebuild only the
+# modules whose execution data is newer than that XML.
+refresh_stale_jacoco() {
+  local runner="$1"
+  local -a tasks=()
+  local exec_file rel module xml task
+  declare -A seen=()
+  while IFS= read -r -d '' exec_file; do
+    rel="${exec_file#./}"
+    case "${rel}" in
+      */build/jacoco/test.exec)
+        module="${rel%/build/jacoco/test.exec}"
+        ;;
+      */build/jacoco/test/*.exec)
+        module="${rel%%/build/jacoco/test/*}"
+        ;;
+      *)
+        continue
+        ;;
+    esac
+    xml="${module}/build/reports/jacoco/test/jacocoTestReport.xml"
+    task=":${module//\//:}:jacocoTestReport"
+    if [[ -n "${seen[${task}]:-}" ]]; then
+      continue
+    fi
+    if [[ -f "${xml}" && ! "${exec_file}" -nt "${xml}" ]]; then
+      continue
+    fi
+    seen["${task}"]=1
+    tasks+=("${task}")
+  done < <(find . -type f \( -path '*/build/jacoco/test.exec' -o -path '*/build/jacoco/test/*.exec' \) -print0)
+  if [[ "${#tasks[@]}" -eq 0 ]]; then
+    return 0
   fi
-  files="$(git -C "${dest}" diff --name-only --diff-filter=ACMR "refs/remotes/origin/${base}...HEAD")"
-  python3 "${ROOT}/sonar/diff_inclusions.py" "${dest}" <<<"${files}"
+  say "Regenerating JaCoCo XML from execution data without rerunning tests."
+  "${runner}" "${tasks[@]}" -x test -x compileJava -x compileTestJava \
+    --init-script "${ROOT}/sonar/jacoco_live_classes.gradle" \
+    --continue --console=plain
 }
 
 run_gradle() {
@@ -461,12 +471,16 @@ run_gradle() {
     # `test` must be on the command line. ADS_BE ignores tests during a plain
     # build, and JaCoCo then writes build/reports/jacoco/test/jacocoTestReport.xml
     # for Sonar. Allure HTML is excluded because its CLI fails on Java 25.
-    # --continue still writes coverage when one module's tests fail.
+    # A crashed test worker does not run that module's report. The refresh below
+    # writes the XML from the execution data without running the tests again.
+    # The init script keeps newly compiled classes in that XML.
     set +e
     "${runner}" test jacocoTestReport build --continue --console=plain --stacktrace \
+      --init-script "${ROOT}/sonar/jacoco_live_classes.gradle" \
       -x sonar -x generateAllureReport -x allureSingleFile
     test_rc=$?
     set -e
+    refresh_stale_jacoco "${runner}"
     jacoco_count="$(find . -path '*/reports/jacoco/test/jacocoTestReport.xml' | wc -l)"
     jacoco_count="${jacoco_count// /}"
     say "JaCoCo XML reports: ${jacoco_count}"
@@ -474,13 +488,21 @@ run_gradle() {
       printf '%s\n' "${jacoco_count}" > "${JACOCO_COUNT_FILE}"
     fi
     if [[ "${jacoco_count}" == "0" ]]; then
-      say "No JaCoCo XML was written. New coverage will be missing, so this scan cannot match the server."
+      say "No JaCoCo XML was written. Coverage on the pull request lines cannot be calculated."
+    fi
+    # The test run can reformat sources. Restore the commit before analysis.
+    # JaCoCo XML stays under build/, which reset does not remove.
+    if [[ -n "${BASE:-}" ]]; then
+      restore_tracked_files "${dest}"
     fi
     # --info is only on the scan. Gradle otherwise hides the scanner reason
     # and the task ends with "The analysis has failed" and no cause.
     scope=()
     if [[ -n "${SONAR_INCLUSIONS:-}" ]]; then
       scope+=("-Dsonar.inclusions=${SONAR_INCLUSIONS}")
+    fi
+    if [[ -n "${SONAR_TEST_INCLUSIONS:-}" ]]; then
+      scope+=("-Dsonar.test.inclusions=${SONAR_TEST_INCLUSIONS}")
     fi
     if [[ -n "${BASE:-}" ]]; then
       scope+=(
@@ -529,9 +551,15 @@ run_maven() {
     if [[ -n "${JACOCO_COUNT_FILE:-}" ]]; then
       printf '%s\n' "${jacoco_count}" > "${JACOCO_COUNT_FILE}"
     fi
+    if [[ -n "${BASE:-}" ]]; then
+      git reset --hard HEAD >&2
+    fi
     scope=()
     if [[ -n "${SONAR_INCLUSIONS:-}" ]]; then
       scope+=("-Dsonar.inclusions=${SONAR_INCLUSIONS}")
+    fi
+    if [[ -n "${SONAR_TEST_INCLUSIONS:-}" ]]; then
+      scope+=("-Dsonar.test.inclusions=${SONAR_TEST_INCLUSIONS}")
     fi
     if [[ -n "${BASE:-}" ]]; then
       scope+=(
@@ -559,7 +587,9 @@ REPO=""
 BRANCH=""
 BASE=""
 PR=""
+SCOPE=""
 SONAR_INCLUSIONS=""
+SONAR_TEST_INCLUSIONS=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --repo)
@@ -682,16 +712,17 @@ COMMIT="$(checkout_branch "${REPO}" "${BRANCH}" "${DEST}" "${BASE}")"
 say "Commit     : ${COMMIT}"
 
 if [[ -n "${BASE}" ]]; then
-  INCLUSION_LOG="$(mktemp)"
-  SONAR_INCLUSIONS="$(committed_inclusions "${DEST}" "${BASE}" 2>"${INCLUSION_LOG}")"
-  cat "${INCLUSION_LOG}" >&2
-  rm -f "${INCLUSION_LOG}"
-  if [[ -z "${SONAR_INCLUSIONS}" ]]; then
+  SCOPE="${ROOT}/reports/${PROJECT_KEY}-${STAMP}.scope.json"
+  python3 "${ROOT}/sonar/pr_scope.py" "${DEST}" "${BASE}" "${SCOPE}"
+  SONAR_INCLUSIONS="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["mainInclusions"])' "${SCOPE}")"
+  SONAR_TEST_INCLUSIONS="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["testInclusions"])' "${SCOPE}")"
+  file_count="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["fileCount"])' "${SCOPE}")"
+  if [[ "${file_count}" == "0" ]]; then
     say "No committed source changes between ${BASE} and ${BRANCH}. Nothing to scan."
     exit 0
   fi
   say "Scanning the committed diff against ${BASE}."
-  say "The result to compare with the server is p3-standards on new code, plus new coverage."
+  say "Test files in that diff are tagged testclass and are not part of the p3-standards count."
   prepare_reference_project "${PROJECT_KEY}" "${PROJECT_NAME}" "${BASE}"
 fi
 
@@ -710,39 +741,47 @@ set -e
 
 if [[ -f "${LOG}" ]] && grep -Eq "ANALYSIS SUCCESSFUL|EXECUTION SUCCESS|QUALITY GATE STATUS" "${LOG}"; then
   say "Analysis uploaded. Writing the report ..."
+  # Community's scanner does not send changed lines. Apply the committed diff
+  # from the base branch on the command line so the open issues match the server.
+  if [[ -n "${SCOPE}" ]]; then
+    python3 "${ROOT}/sonar/align_pull_request.py" \
+      "${ENV_FILE}" "${HOST}" "${PROJECT_KEY}" "${SCOPE}" "${DEST}"
+  fi
   report_args=("${ENV_FILE}" "${HOST}" "${PROJECT_KEY}" "${PROJECT_NAME}" "${BRANCH}" "${COMMIT}" "${REPORT}")
-  if [[ -n "${BASE}" ]]; then
-    report_args+=("new-code")
+  if [[ -n "${SCOPE}" ]]; then
+    report_args+=("${SCOPE}")
   fi
   report_log="$(mktemp)"
   python3 "${ROOT}/sonar/report.py" "${report_args[@]}" | tee "${report_log}"
   say "Dashboard  : ${HOST}/dashboard?id=${PROJECT_KEY}"
   if [[ -n "${BASE}" ]]; then
-    p3_url="${HOST}/project/issues?id=${PROJECT_KEY}&inNewCodePeriod=true&issueStatuses=OPEN,CONFIRMED&tags=p3-standards"
-    say "P3 new code: ${p3_url}"
-    new_lines="$(awk '/^NEW_LINES / { print $2 }' "${report_log}")"
-    p3_count="$(awk '/^P3_NEW_ISSUES / { print $2 }' "${report_log}")"
-    new_coverage="$(awk '/^NEW_COVERAGE / { print $2 }' "${report_log}")"
-    say "P3 standards on new code: ${p3_count:-missing}"
-    say "New coverage: ${new_coverage:-missing}"
-    say "New lines: ${new_lines:-missing}"
+    p3_url="${HOST}/project/issues?id=${PROJECT_KEY}&issueStatuses=OPEN,CONFIRMED,REOPENED&tags=p3-standards"
+    test_url="${HOST}/project/issues?id=${PROJECT_KEY}&issueStatuses=OPEN,CONFIRMED,REOPENED&tags=testclass"
+    say "P3 standards: ${p3_url}"
+    say "testclass   : ${test_url}"
+    p3_count="$(awk '/^P3_DIFF / { print $2 }' "${report_log}")"
+    testclass="$(awk '/^TESTCLASS / { print $2 }' "${report_log}")"
+    diff_coverage="$(awk '/^DIFF_COVERAGE / { print $2 }' "${report_log}")"
+    say "P3 standards on the pull request: ${p3_count:-missing}"
+    say "testclass issues on the pull request: ${testclass:-missing}"
+    say "Coverage on pull request lines: ${diff_coverage:-missing}"
     rm -f "${report_log}"
     jacoco_count="0"
     if [[ -f "${JACOCO_COUNT_FILE}" ]]; then
       jacoco_count="$(cat "${JACOCO_COUNT_FILE}")"
     fi
     rm -f "${JACOCO_COUNT_FILE}"
-    if [[ -z "${new_lines}" || "${new_lines}" == "0" || "${new_lines}" == "None" ]]; then
-      say "New code is empty. The page without inNewCodePeriod still shows every issue, and the new-code page shows 0."
-      say "That pair is not the server pull-request result. Search the scan log for: Could not find ref, and Load New Code definition."
+    if [[ -z "${p3_count}" ]]; then
+      say "The pull request diff was not applied to the issue list."
       exit 2
     fi
-    if [[ "${jacoco_count}" == "0" || -z "${new_coverage}" || "${new_coverage}" == "None" ]]; then
-      say "New coverage was not imported. Run the tests so JaCoCo writes jacocoTestReport.xml, then scan again."
+    if [[ "${jacoco_count}" == "0" ]]; then
+      say "No JaCoCo XML was written, so coverage on the pull request lines was not calculated."
       exit 2
     fi
     say "Compare ${p3_count} with the company pull request filtered by tag p3-standards."
-    say "Compare new coverage ${new_coverage}% with the company pull request coverage on new code."
+    say "Compare coverage ${diff_coverage}% with the company pull request coverage on new code."
+    say "The overview New code card stays empty on Community Build. Overall coverage is the uploaded files. The coverage number above is the pull-request lines."
   else
     rm -f "${report_log}" "${JACOCO_COUNT_FILE}"
   fi

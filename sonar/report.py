@@ -12,6 +12,9 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+from new_code_period import project_branch
+from sonar_api import SonarClient
+
 METRICS = (
     "ncloc,coverage,duplicated_lines_density,bugs,vulnerabilities,"
     "code_smells,security_hotspots,new_lines,new_coverage,"
@@ -56,7 +59,11 @@ def main() -> int:
         )
         return 2
     env_path, host, project_key, project_name, branch, commit, output = sys.argv[1:8]
-    new_code_only = len(sys.argv) == 9 and sys.argv[8] == "new-code"
+    scope = None
+    if len(sys.argv) == 9 and sys.argv[8] != "new-code":
+        scope = json.loads(Path(sys.argv[8]).read_text(encoding="utf-8"))
+    new_code_only = scope is not None or (len(sys.argv) == 9 and sys.argv[8] == "new-code")
+    diff_result = (scope or {}).get("result") or {}
     env = load_env(Path(env_path))
     token = env["SONAR_TOKEN"]
     out = Path(output)
@@ -81,7 +88,7 @@ def main() -> int:
         "/api/issues/search?componentKeys="
         + urllib.parse.quote(project_key)
         + "&resolved=false&ps=20&facets=severities,types"
-        + ("&inNewCodePeriod=true" if new_code_only else ""),
+        + ("&inNewCodePeriod=true" if new_code_only and not diff_result else ""),
     )
 
     metric_values = {}
@@ -105,10 +112,19 @@ def main() -> int:
         )
         if p3_status == 200:
             p3_new = p3_issues.get("total")
+        # Ask the server which branch key it stored. Do not assume a name.
+        server_branch = ""
+        try:
+            server_branch = project_branch(SonarClient(host, token), project_key)
+        except SystemExit as error:
+            print(str(error), file=sys.stderr)
+        period_query = {"project": project_key}
+        if server_branch:
+            period_query["branch"] = server_branch
         period_status, period = get(
             host,
             token,
-            "/api/new_code_periods/show?project=" + urllib.parse.quote(project_key),
+            "/api/new_code_periods/show?" + urllib.parse.urlencode(period_query),
         )
         if period_status == 200:
             current = period.get("newCodePeriod") or period
@@ -142,7 +158,12 @@ def main() -> int:
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     dashboard = f"{host}/dashboard?id={urllib.parse.quote(project_key)}"
     issues_page = dashboard.replace("/dashboard?", "/project/issues?", 1)
-    if new_code_only:
+    testclass_page = ""
+    if diff_result:
+        issues_page += "&issueStatuses=OPEN,CONFIRMED,REOPENED&tags=p3-standards"
+        testclass_page = issues_page.replace("tags=p3-standards", "tags=testclass")
+        p3_new = diff_result.get("p3Standards")
+    elif new_code_only:
         issues_page += "&inNewCodePeriod=true&issueStatuses=OPEN,CONFIRMED&tags=p3-standards"
     payload = {
         "generatedAt": generated,
@@ -159,6 +180,7 @@ def main() -> int:
         "measures": metric_values,
         "issueCount": total_issues,
         "p3StandardsOnNewCode": p3_new,
+        "pullRequest": diff_result,
         "newCodeType": new_code_type,
         "newCodeValue": new_code_value,
         "issuesBySeverity": severities,
@@ -184,7 +206,23 @@ def main() -> int:
         "| Measure | Value |",
         "|---|---|",
     ]
-    if new_code_only:
+    if diff_result:
+        base_name = (scope or {}).get("base") or ""
+        coverage = diff_result.get("coveragePercent")
+        coverage_text = "n/a" if coverage is None else f"{coverage}%"
+        lines.insert(6, f"- Scope: committed diff against `{base_name}`")
+        lines.insert(7, f"- P3 standards on the pull request: **{diff_result.get('p3Standards', 'n/a')}**")
+        lines.insert(8, f"- testclass issues on the pull request: **{diff_result.get('testclass', 'n/a')}**")
+        lines.insert(9, f"- Coverage on pull request lines: **{coverage_text}** ({diff_result.get('coveredLines', 0)}/{diff_result.get('coverableLines', 0)} coverable lines)")
+        if testclass_page:
+            lines.insert(10, f"- testclass: {testclass_page}")
+        labels = [
+            ("ncloc", "Lines of code in the upload"),
+            ("coverage", "Overall coverage % on the upload"),
+            ("new_lines", "Lines the Community scanner marked new"),
+            ("new_coverage", "New coverage % on the overview"),
+        ]
+    elif new_code_only:
         lines.insert(6, "- Scope: new code, the committed diff against the base branch")
         lines.insert(7, f"- New code definition: `{new_code_type or 'unknown'}` `{new_code_value}`")
         lines.insert(8, f"- P3 standards on new code: **{p3_new if p3_new is not None else 'n/a'}**")
@@ -224,7 +262,29 @@ def main() -> int:
             )
     else:
         lines.append("No quality gate result was returned. The analysis may still be processing.")
-    lines.extend(["", "## Open issues on new code" if new_code_only else "## Open issues", ""])
+    if diff_result:
+        lines.extend(["", "## P3 standards on the pull request", ""])
+        kept = diff_result.get("keptP3") or []
+        if kept:
+            for issue in kept:
+                where = issue.get("path") or ""
+                if issue.get("line"):
+                    where += f":{issue['line']}"
+                lines.append(f"- `{issue.get('rule')}` {issue.get('message')} ({where})")
+        else:
+            lines.append("No p3-standards issues are open on the committed diff.")
+        lines.extend([
+            "",
+            "## Why the overview New code card is empty",
+            "",
+            "JaCoCo XML was imported. The overall coverage row above is that import, measured on every uploaded line.",
+            "The overview New code card uses only lines the scanner marked as new.",
+            "This Community Build does not send pull-request changed lines, so that card stays empty even when the JaCoCo files exist.",
+            "The coverage percentage at the top is calculated from those JaCoCo reports on the committed pull-request lines.",
+            "Test-file issues use the tag `testclass`. Sonar rejects `Testclass` because a tag must be lowercase.",
+            "",
+        ])
+    lines.extend(["", "## Open issues on new code" if new_code_only and not diff_result else "## Open issues in the upload", ""])
     lines.append(f"Total open issues: {total_issues if total_issues is not None else 'n/a'}")
     if severities:
         lines.append("By severity: " + ", ".join(f"{name} {count}" for name, count in sorted(severities.items())))
@@ -244,7 +304,14 @@ def main() -> int:
     print(out)
     print(json_path)
     print(f"QUALITY_GATE {gate_value}")
-    if new_code_only:
+    if diff_result:
+        coverage = diff_result.get("coveragePercent")
+        print(f"P3_DIFF {diff_result.get('p3Standards', 'None')}")
+        print(f"TESTCLASS {diff_result.get('testclass', 'None')}")
+        print(f"DIFF_COVERAGE {coverage if coverage is not None else 'None'}")
+        print(f"DIFF_COVERABLE {diff_result.get('coverableLines', 'None')}")
+        print(f"DIFF_COVERED {diff_result.get('coveredLines', 'None')}")
+    elif new_code_only:
         print(f"P3_NEW_ISSUES {p3_new if p3_new is not None else 'None'}")
         print(f"NEW_LINES {metric_values.get('new_lines', 'None')}")
         print(f"NEW_COVERAGE {metric_values.get('new_coverage', 'None')}")
